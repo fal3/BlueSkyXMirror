@@ -1,0 +1,46 @@
+{
+  "name": "bluesky-x-mirror",
+  "version": "1.0.0",
+  "description": "Mirror any Bluesky account's posts to X (Twitter) in real-time using Jetstream WebSocket and xurl CLI",
+  "type": "module",
+  "main": "src/index.js",
+  "scripts": {
+    "start": "node src/index.js",
+    "dev": "node --watch src/index.js",
+    "lint": "eslint src/ test/",
+    "test": "node --test test/*.test.js"
+  },
+  "keywords": [
+    "bluesky",
+    "twitter",
+    "x",
+    "mirror",
+    "bot",
+    "crosspost",
+    "atproto",
+    "jetstream",
+    "xurl"
+  ],
+  "author": "Alex Fallah",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/fal3/BlueSkyXMirror.git"
+  },
+  "homepage": "https://github.com/fal3/BlueSkyXMirror#readme",
+  "bugs": {
+    "url": "https://github.com/fal3/BlueSkyXMirror/issues"
+  },
+  "engines": {
+    "node": ">=20.0.0"
+  },
+  "dependencies": {
+    "dotenv": "^16.4.7",
+    "ws": "^8.18.0"
+  },
+  "devDependencies": {
+    "eslint": "^9.0.0",
+    "@eslint/js": "^9.0.0",
+    "globals": "^15.0.0"
+  }
+}
