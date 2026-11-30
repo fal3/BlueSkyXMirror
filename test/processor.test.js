@@ -60,4 +60,21 @@ describe('buildText', () => {
     assert.equal(buildText({}), '');
     assert.equal(buildText({ text: '' }), '');
   });
+
+  it('should format link-only and quote-only posts without leading newlines', () => {
+    assert.equal(
+      buildText({
+        text: '',
+        embed: { $type: 'app.bsky.embed.external', external: { uri: 'https://example.com' } },
+      }),
+      'https://example.com',
+    );
+    assert.equal(
+      buildText({
+        text: '',
+        embed: { $type: 'app.bsky.embed.record', record: { uri: 'at://did:plc:abc/app.bsky.feed.post/xyz123' } },
+      }),
+      'https://bsky.app/profile/did:plc:abc/post/xyz123',
+    );
+  });
 });

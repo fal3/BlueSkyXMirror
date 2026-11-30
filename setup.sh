@@ -70,7 +70,7 @@ check_cmd() {
 
 check_cmd node "Install Node.js 20+: https://nodejs.org"
 check_cmd npm "Install Node.js 20+: https://nodejs.org"
-check_cmd xurl "Install xurl: https://github.com/xurl-cli/xurl"
+check_cmd xurl "Install xurl: https://github.com/xdevplatform/xurl"
 
 NODE_MAJOR=$(node -e 'console.log(process.versions.node.split(".")[0])')
 [[ "$NODE_MAJOR" -lt 20 ]] && die "Node.js 20+ required (found v$(node -v))"
@@ -100,8 +100,8 @@ if xurl auth apps list 2>/dev/null | grep -q "$XURL_APP"; then
   log "  ✅ xurl app '${XURL_APP}' exists"
 else
   warn "  ⚠️  xurl app '${XURL_APP}' not found."
-  warn "  Run: xurl auth apps add ${XURL_APP}"
-  warn "  Then follow the OAuth flow to authorize the app."
+  warn "  Run: xurl auth apps add ${XURL_APP} --client-id <CLIENT_ID> --client-secret <CLIENT_SECRET>"
+  warn "  Then authorize OAuth 2.0: xurl auth oauth2 --app ${XURL_APP}"
   if [[ "$DRY_RUN" == "false" ]]; then
     read -p "Press Enter after setting up the xurl app, or Ctrl+C to abort..."
   fi

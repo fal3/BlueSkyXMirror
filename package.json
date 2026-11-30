@@ -1,6 +1,6 @@
 {
   "name": "bluesky-x-mirror",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "Mirror any Bluesky account's posts to X (Twitter) in real-time using Jetstream WebSocket and xurl CLI",
   "type": "module",
   "main": "src/index.js",
@@ -35,12 +35,12 @@
     "node": ">=20.0.0"
   },
   "dependencies": {
-    "dotenv": "^16.4.7",
-    "ws": "^8.18.0"
+    "dotenv": "^16.6.1",
+    "ws": "^8.23.1"
   },
   "devDependencies": {
-    "eslint": "^9.0.0",
-    "@eslint/js": "^9.0.0",
-    "globals": "^15.0.0"
+    "eslint": "^10.0.0",
+    "@eslint/js": "^10.0.0",
+    "globals": "^17.0.0"
   }
 }

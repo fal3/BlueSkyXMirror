@@ -1,16 +1,18 @@
 # Setting Up xurl for BlueSkyXMirror
 
-`xurl` is the CLI tool used to post to X (Twitter). This guide walks through the complete setup.
+[`xurl`](https://github.com/xdevplatform/xurl) is the official X API CLI tool used to post to X (Twitter). This guide walks through the complete setup.
 
 ## 1. Install xurl
 
 ```bash
 # macOS (Homebrew)
-brew install xurl-cli/tap/xurl
+brew install --cask xdevplatform/tap/xurl
 
-# Linux (from releases)
-curl -fsSL https://github.com/xurl-cli/xurl/releases/latest/download/xurl-linux-amd64 -o /usr/local/bin/xurl
-chmod +x /usr/local/bin/xurl
+# Linux / macOS (official shell installer, installs to ~/.local/bin)
+curl -fsSL https://raw.githubusercontent.com/xdevplatform/xurl/main/install.sh | bash
+
+# Or via Go
+go install github.com/xdevplatform/xurl@latest
 
 # Verify
 xurl --version
@@ -18,44 +20,40 @@ xurl --version
 
 ## 2. Create an X Developer App
 
-1. Go to https://developer.x.com/en/portal/dashboard
+1. Go to the [X Developer Console](https://console.x.com)
 2. Sign up for a developer account if you don't have one
-3. Create a new Project and App
+3. Create a new App (and move it into the **Pay-per-use** package + **Production** environment if prompted so API requests don't fail with `client-not-enrolled`)
 4. **Important:** Set the app permissions to **Read and Write**
-5. Under "User authentication settings":
-   - Type: **Web App**
-   - Callback URL: `http://localhost:8739/callback` (xurl's default)
+5. Under **User authentication settings**:
+   - Type: **Web App, Automated App or Bot**
+   - Callback URI / Redirect URL: `http://localhost:8080/callback` (`xurl`'s default; or choose another port such as `http://localhost:8739/callback` and pass `--redirect-uri`)
    - Website URL: anything (e.g., your GitHub profile)
 6. Copy your **Client ID** and **Client Secret**
 
-### Free Tier Limitations
+## 3. Register and Authorize the App with xurl
 
-The X API Free tier allows:
-- **1,500 tweets per month** (posting)
-- **50 tweets per 24 hours** (per-user cap)
-- **Media uploads** are supported
-- No read access (that's fine — we don't need it)
-
-For most mirror bots, this is sufficient. If the source account posts more than ~50/day, consider the Basic tier ($100/month, 3,000 tweets/month).
-
-## 3. Register the App with xurl
+Credentials and tokens are stored in `~/.xurl/auth.yml`:
 
 ```bash
-# Add your X app credentials to xurl
-xurl auth apps add my-mirror
+# 1. Register your X app credentials with xurl
+xurl auth apps add my-mirror --client-id YOUR_CLIENT_ID --client-secret YOUR_CLIENT_SECRET
 
-# Follow the interactive prompts:
-# - Enter Client ID
-# - Enter Client Secret
-# - A browser window opens for OAuth authorization
-# - Authorize the app
-# - Done!
+# 2. Complete the OAuth 2.0 flow in your browser
+xurl auth oauth2 --app my-mirror
+
+# On a headless remote server without a local browser, add --headless:
+# xurl auth oauth2 --app my-mirror --headless
 ```
+
+> **Note:** `xurl auth oauth2` temporarily listens on `localhost:8080` for the OAuth callback. Run it once before starting BlueSkyXMirror (which also defaults `HEALTH_PORT=8080`), or configure a custom `--redirect-uri`.
 
 ## 4. Verify It Works
 
 ```bash
-# Test posting (delete the test tweet after)
+# Check auth status
+xurl auth status
+
+# Test posting (delete the test post after)
 xurl post "test from xurl" --app my-mirror
 
 # Test media upload
@@ -64,14 +62,15 @@ xurl media upload /path/to/image.jpg --category tweet_image --media-type image/j
 
 ## 5. Use in BlueSkyXMirror
 
-Set `XURL_APP=my-mirror` in your `.env` file (or use the name you chose in step 3).
+Set `XURL_APP=my-mirror` in your `.env` file (or use the app name you chose in step 3).
 
 ## Troubleshooting
 
 | Error | Cause | Fix |
 |-------|-------|-----|
-| `403 Forbidden` | App doesn't have write permission | Regenerate app with Read+Write in X Developer Portal |
+| `client-forbidden` / `client-not-enrolled` | X app not enrolled in an active package | In `console.x.com` → `Apps`, move the app to the **Pay-per-use** package and **Production** environment |
+| `403 Forbidden` | App doesn't have write permission | Update app permissions to Read+Write in X Developer Console and re-run `xurl auth oauth2 --app my-mirror` |
 | `429 Too Many Requests` | Rate limited | Wait and retry (bot handles this automatically) |
 | `No media_id in upload response` | Wrong upload category | Ensure `--category tweet_image` for images, `--category tweet_video` for videos |
-| `xurl: command not found` | xurl not installed | See install instructions above |
+| `xurl: command not found` | xurl not installed or `~/.local/bin` not on `PATH` | See install instructions above |
 | `app not found` | Wrong app name | Check `xurl auth apps list` for available apps |
