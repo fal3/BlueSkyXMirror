@@ -89,7 +89,10 @@ See [docs/setup-xurl.md](docs/setup-xurl.md) for the complete guide. Quick versi
 ```bash
 # 1. Install xurl
 brew install --cask xdevplatform/tap/xurl    # macOS
-# Linux: curl -fsSL https://raw.githubusercontent.com/xdevplatform/xurl/main/install.sh | bash
+# Linux (x86_64, pinned v1.3.4 + SHA-256 verified):
+# curl -fsSL -o /tmp/xurl.tar.gz https://github.com/xdevplatform/xurl/releases/download/v1.3.4/xurl_Linux_x86_64.tar.gz
+# echo "930b93e49d46664b8720fbdab3d16705641ba8c0c232b2f72b739ce635f57e43  /tmp/xurl.tar.gz" | sha256sum -c -
+# sudo tar -xzf /tmp/xurl.tar.gz -C /usr/local/bin xurl && rm -f /tmp/xurl.tar.gz
 
 # 2. Create an X Developer App at https://console.x.com
 #    Enroll in Pay-per-use (Production), set permissions to Read+Write,

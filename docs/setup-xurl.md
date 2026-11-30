@@ -8,11 +8,14 @@
 # macOS (Homebrew)
 brew install --cask xdevplatform/tap/xurl
 
-# Linux / macOS (official shell installer, installs to ~/.local/bin)
-curl -fsSL https://raw.githubusercontent.com/xdevplatform/xurl/main/install.sh | bash
+# Linux (x86_64, pinned v1.3.4 + SHA-256 verified; see releases for arm64)
+curl -fsSL -o /tmp/xurl.tar.gz https://github.com/xdevplatform/xurl/releases/download/v1.3.4/xurl_Linux_x86_64.tar.gz
+echo "930b93e49d46664b8720fbdab3d16705641ba8c0c232b2f72b739ce635f57e43  /tmp/xurl.tar.gz" | sha256sum -c -
+sudo tar -xzf /tmp/xurl.tar.gz -C /usr/local/bin xurl
+rm -f /tmp/xurl.tar.gz
 
-# Or via Go
-go install github.com/xdevplatform/xurl@latest
+# Or via Go (pinned version)
+go install github.com/xdevplatform/xurl@v1.3.4
 
 # Verify
 xurl --version
