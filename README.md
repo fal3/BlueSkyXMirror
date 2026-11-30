@@ -5,7 +5,7 @@
 [![Node.js](https://img.shields.io/badge/node-%3E%3D20-brightgreen.svg)](https://nodejs.org)
 [![Docker](https://img.shields.io/badge/docker-ready-blue.svg)](Dockerfile)
 
-Mirror any Bluesky account's posts to X (Twitter) in real-time. Uses Bluesky's [Jetstream](https://docs.bsky.app/blog/jetstream) WebSocket API for instant delivery and [xurl](https://github.com/xurl-cli/xurl) CLI for posting to X. Supports text posts, images, videos, reposts, self-reply threading, quote posts, link embeds, and optional watermarking.
+Mirror any Bluesky account's posts to X (Twitter) in real-time. Uses Bluesky's [Jetstream](https://docs.bsky.app/blog/jetstream) WebSocket API for instant delivery and [xurl](https://github.com/xdevplatform/xurl) CLI for posting to X. Supports text posts, images, videos, reposts, self-reply threading, quote posts, link embeds, and optional watermarking.
 
 ## Features
 
@@ -26,7 +26,7 @@ Mirror any Bluesky account's posts to X (Twitter) in real-time. Uses Bluesky's [
 | Tool | Version | Required | Purpose |
 |------|---------|----------|---------|
 | [Node.js](https://nodejs.org) | ≥ 20 | ✅ | Runtime |
-| [xurl](https://github.com/xurl-cli/xurl) | latest | ✅ | Post to X |
+| [xurl](https://github.com/xdevplatform/xurl) | latest | ✅ | Post to X |
 | [ffmpeg](https://ffmpeg.org) | any | ❌ | Media watermarking (optional) |
 
 ## Quick Start
@@ -88,15 +88,19 @@ See [docs/setup-xurl.md](docs/setup-xurl.md) for the complete guide. Quick versi
 
 ```bash
 # 1. Install xurl
-brew install xurl-cli/tap/xurl    # macOS
+brew install --cask xdevplatform/tap/xurl    # macOS
+# Linux (x86_64, pinned v1.3.4 + SHA-256 verified):
+# curl -fsSL -o /tmp/xurl.tar.gz https://github.com/xdevplatform/xurl/releases/download/v1.3.4/xurl_Linux_x86_64.tar.gz
+# echo "930b93e49d46664b8720fbdab3d16705641ba8c0c232b2f72b739ce635f57e43  /tmp/xurl.tar.gz" | sha256sum -c -
+# sudo tar -xzf /tmp/xurl.tar.gz -C /usr/local/bin xurl && rm -f /tmp/xurl.tar.gz
 
-# 2. Create an X Developer App at https://developer.x.com
-#    Set permissions to Read+Write
-#    Set callback URL to http://localhost:8739/callback
+# 2. Create an X Developer App at https://console.x.com
+#    Enroll in Pay-per-use (Production), set permissions to Read+Write,
+#    and set Callback URI to http://localhost:8080/callback
 
-# 3. Register with xurl
-xurl auth apps add my-mirror
-# Follow the OAuth flow
+# 3. Register and authorize with xurl
+xurl auth apps add my-mirror --client-id YOUR_CLIENT_ID --client-secret YOUR_CLIENT_SECRET
+xurl auth oauth2 --app my-mirror
 
 # 4. Test it
 xurl post "hello from xurl" --app my-mirror
@@ -111,7 +115,7 @@ docker build -t bluesky-x-mirror .
 docker run -d --name mirror \
   --env-file .env \
   -v $(pwd)/state.json:/app/state.json \
-  -v ~/.config/xurl:/home/node/.config/xurl:ro \
+  -v ~/.xurl:/home/node/.xurl \
   -p 8080:8080 \
   bluesky-x-mirror
 ```

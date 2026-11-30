@@ -5,6 +5,14 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.0.1] - 2026-11-29
+
+### Fixed
+- Resolve 4 npm dependency vulnerabilities (`ws` `GHSA-58qx-3vcg-4xpx` / `GHSA-96hv-2xvq-fx4p`, `brace-expansion`, `js-yaml`, `@humanfs/node`) and upgrade `eslint` to v10
+- Mirror media-only, link-only, and quote-only Bluesky posts (with empty `record.text`) instead of skipping them, and unwrap `recordWithMedia#view` media on reposts
+- Update `xurl` repository links, installation commands, OAuth 2.0 setup flow (`xdevplatform/xurl`), Docker image `xurl` install, and `~/.xurl` auth directory mount
+- Add Node.js 24 LTS to CI test matrix
+
 ## [1.0.0] - 2026-03-26
 
 ### Added

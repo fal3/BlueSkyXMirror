@@ -38,15 +38,21 @@ export function buildText(record) {
   if (record.embed) {
     const embed = record.embed;
     if (embed.$type === 'app.bsky.embed.external' && embed.external?.uri) {
-      text += `\n${embed.external.uri}`;
+      text = text ? `${text}\n${embed.external.uri}` : embed.external.uri;
     }
     if (embed.$type === 'app.bsky.embed.record' && embed.record?.uri) {
       const m = embed.record.uri.match(/at:\/\/(did:[^/]+)\/app\.bsky\.feed\.post\/(.+)/);
-      if (m) text += `\n\nhttps://bsky.app/profile/${m[1]}/post/${m[2]}`;
+      if (m) {
+        const quoteUrl = `https://bsky.app/profile/${m[1]}/post/${m[2]}`;
+        text = text ? `${text}\n\n${quoteUrl}` : quoteUrl;
+      }
     }
     if (embed.$type === 'app.bsky.embed.recordWithMedia' && embed.record?.record?.uri) {
       const m = embed.record.record.uri.match(/at:\/\/(did:[^/]+)\/app\.bsky\.feed\.post\/(.+)/);
-      if (m) text += `\n\nhttps://bsky.app/profile/${m[1]}/post/${m[2]}`;
+      if (m) {
+        const quoteUrl = `https://bsky.app/profile/${m[1]}/post/${m[2]}`;
+        text = text ? `${text}\n\n${quoteUrl}` : quoteUrl;
+      }
     }
   }
   if (text.length > 280) text = text.slice(0, 277) + '...';
@@ -104,10 +110,13 @@ async function processMedia(record, did) {
 async function processResolvedMedia(resolvedEmbed) {
   const mediaIds = [];
   const tmpFiles = [];
+  const mediaEmbed = resolvedEmbed?.$type === 'app.bsky.embed.recordWithMedia#view'
+    ? resolvedEmbed.media
+    : resolvedEmbed;
 
-  if (resolvedEmbed?.$type === 'app.bsky.embed.video#view' && resolvedEmbed.playlist) {
+  if (mediaEmbed?.$type === 'app.bsky.embed.video#view' && mediaEmbed.playlist) {
     try {
-      const videoFile = await withRetry(() => downloadAndWatermarkVideo(resolvedEmbed.playlist), 'repost video download', config.maxRetries);
+      const videoFile = await withRetry(() => downloadAndWatermarkVideo(mediaEmbed.playlist), 'repost video download', config.maxRetries);
       tmpFiles.push(videoFile);
       const mediaId = await withRetry(() => uploadVideo(videoFile), 'repost video upload', config.maxRetries);
       mediaIds.push(mediaId);
@@ -118,8 +127,8 @@ async function processResolvedMedia(resolvedEmbed) {
     }
   }
 
-  if (mediaIds.length === 0 && resolvedEmbed?.$type === 'app.bsky.embed.images#view' && resolvedEmbed.images) {
-    for (const img of resolvedEmbed.images) {
+  if (mediaIds.length === 0 && mediaEmbed?.$type === 'app.bsky.embed.images#view' && mediaEmbed.images) {
+    for (const img of mediaEmbed.images) {
       const imgUrl = img.fullsize;
       if (!imgUrl) continue;
       try {
@@ -145,7 +154,7 @@ async function processPost(commit) {
   if (isPosted(uri)) { log(`Skipping already-posted: ${uri}`); return; }
 
   const record = commit.record;
-  if (!record || !record.text) { log(`Skipping empty record: ${uri}`); return; }
+  if (!record || (!record.text && !record.embed)) { log(`Skipping empty record: ${uri}`); return; }
 
   // Reply filtering
   if (record.reply?.parent?.uri) {
@@ -165,9 +174,13 @@ async function processPost(commit) {
 
   const { mediaIds, tmpFiles } = await processMedia(record, config.bskyDid);
   try {
+    if (!text && mediaIds.length === 0) {
+      log(`Skipping post with no text or uploadable media: ${uri}`);
+      return;
+    }
     const result = await withRetry(() => postToX(text, { mediaIds, replyToId: replyToTweetId }), 'post to X', config.maxRetries);
     const tweetId = result?.data?.id || 'unknown';
-    log(`✅ Posted to X (id=${tweetId}): ${text.slice(0, 80)}...`);
+    log(`✅ Posted to X (id=${tweetId}): ${(text || '[media-only]').slice(0, 80)}...`);
     trackUri(uri, tweetId);
     await saveState();
   } catch (err) {

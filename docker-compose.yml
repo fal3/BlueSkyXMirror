@@ -8,7 +8,5 @@ services:
     volumes:
       # Persist state across restarts
       - ./state.json:/app/state.json
-      # Mount xurl config (auth tokens live here)
-      - ~/.config/xurl:/home/node/.config/xurl:ro
-    # If xurl is not in the image, mount the binary:
-    # - /usr/local/bin/xurl:/usr/local/bin/xurl:ro
+      # Mount xurl auth directory (~/.xurl/auth.yml; writable for OAuth2 token refresh)
+      - ~/.xurl:/home/node/.xurl
