@@ -1,11 +1,18 @@
 import WebSocket from 'ws';
 import config from './config.js';
 import { log, logError } from './utils.js';
-import { getCursor, setCursor, saveState } from './state.js';
-import { enqueuePost, processRepost } from './processor.js';
+import { getCursor } from './state.js';
+import { stage, schedule } from './delivery.js';
 import { recordEvent } from './health.js';
 
 let ws = null;
+let reconnectTimer;
+let intake = Promise.resolve();
+
+function fatal(error) {
+  logError(`Stopping after delivery state failure: ${error.message}`);
+  process.exit(1);
+}
 let reconnectDelay = config.reconnectDelayMs;
 const MAX_RECONNECT_DELAY = 60_000;
 
@@ -18,7 +25,7 @@ function buildUrl() {
   }
   const cursor = getCursor();
   if (cursor) {
-    params.append('cursor', cursor);
+    params.append('cursor', String(Math.max(0, cursor - 1)));
     log(`Resuming from cursor: ${cursor}`);
   }
   return `${config.jetstreamUrl}?${params.toString()}`;
@@ -34,33 +41,24 @@ export function connect() {
     reconnectDelay = config.reconnectDelayMs;
   });
 
-  ws.on('message', async (data) => {
+  ws.on('message', (data) => {
+    let event;
     try {
-      const event = JSON.parse(data.toString());
-      if (event.time_us) setCursor(event.time_us);
-      recordEvent();
-
-      if (event.kind !== 'commit') return;
-      if (event.commit?.operation !== 'create') return;
-      if (event.did !== config.bskyDid) return;
-
-      const { collection, rkey } = event.commit;
-      if (collection === 'app.bsky.feed.repost' && config.mirrorReposts) {
-        log(`New repost detected: ${rkey}`);
-        await processRepost(event.commit);
-      } else if (collection === 'app.bsky.feed.post') {
-        log(`New post detected: ${rkey}`);
-        enqueuePost(event.commit);
-      }
-    } catch (err) {
-      logError(`Error processing message: ${err.message}`);
+      event = JSON.parse(data.toString());
+    } catch {
+      logError('Ignoring malformed stream message');
+      return;
     }
+    recordEvent();
+    intake = intake.then(async () => {
+      if (await stage(event)) schedule().catch(fatal);
+    });
+    intake.catch(fatal);
   });
 
   ws.on('close', (code, reason) => {
     log(`WebSocket closed (${code}): ${reason || 'no reason'}. Reconnecting in ${reconnectDelay}ms...`);
-    saveState().catch(() => {});
-    setTimeout(() => connect(), reconnectDelay);
+    reconnectTimer = setTimeout(() => connect(), reconnectDelay);
     reconnectDelay = Math.min(reconnectDelay * 2, MAX_RECONNECT_DELAY);
   });
 
@@ -73,9 +71,12 @@ export function connect() {
 }
 
 export function disconnect() {
+  clearTimeout(reconnectTimer);
   if (ws) {
     ws.removeAllListeners();
+    ws.on('error', () => {});
     ws.close();
     ws = null;
   }
+  return intake;
 }

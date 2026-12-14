@@ -1,6 +1,6 @@
 import http from 'node:http';
 import { log } from './utils.js';
-import { getCursor } from './state.js';
+import { getCursor, pendingCounts } from './state.js';
 
 const startTime = Date.now();
 let lastEventTime = null;
@@ -21,6 +21,7 @@ export function startHealthServer(port = 8080) {
       status: 'ok',
       uptime: Math.floor((Date.now() - startTime) / 1000),
       cursor: getCursor(),
+      pending: pendingCounts(),
       lastEvent: lastEventTime ? new Date(lastEventTime).toISOString() : null,
       lastEventAgo: lastEventTime ? Math.floor((Date.now() - lastEventTime) / 1000) : null,
     };

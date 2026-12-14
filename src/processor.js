@@ -1,33 +1,10 @@
 import config from './config.js';
 import { log, logError, withRetry, sleep } from './utils.js';
-import { postToX, uploadImage, uploadVideo } from './twitter.js';
+import { uploadImage, uploadVideo } from './twitter.js';
 import {
   downloadFile, watermarkImage, downloadAndWatermarkVideo,
   cleanupFiles, extractImages, extractVideo,
 } from './media.js';
-import { isPosted, trackUri, getTweetId, saveState } from './state.js';
-
-// Sequential queue ensures self-reply threads post in order
-const postQueue = [];
-let processing = false;
-
-export function enqueuePost(commit) {
-  postQueue.push(commit);
-  if (!processing) drainQueue();
-}
-
-async function drainQueue() {
-  processing = true;
-  while (postQueue.length > 0) {
-    const next = postQueue.shift();
-    try {
-      await processPost(next);
-    } catch (err) {
-      logError(`Queue item failed: ${err.message}`);
-    }
-  }
-  processing = false;
-}
 
 /**
  * Build tweet text from a Bluesky post record.
@@ -146,90 +123,45 @@ async function processResolvedMedia(resolvedEmbed) {
   return { mediaIds, tmpFiles };
 }
 
-/**
- * Process a new post from the mirrored Bluesky account.
- */
-async function processPost(commit) {
-  const uri = `at://${config.bskyDid}/${commit.collection}/${commit.rkey}`;
-  if (isPosted(uri)) { log(`Skipping already-posted: ${uri}`); return; }
-
-  const record = commit.record;
-  if (!record || (!record.text && !record.embed)) { log(`Skipping empty record: ${uri}`); return; }
-
-  // Reply filtering
-  if (record.reply?.parent?.uri) {
-    const parentDid = record.reply.parent.uri.match(/at:\/\/(did:[^/]+)\//)?.[1];
-    if (config.mirrorReplies === 'none') { log(`Skipping reply (MIRROR_REPLIES=none): ${uri}`); return; }
-    if (config.mirrorReplies === 'self' && parentDid !== config.bskyDid) { log(`Skipping reply to other user: ${uri}`); return; }
+export function shouldMirror(commit) {
+  const record = commit?.record;
+  if (!commit?.rkey || !record || commit.operation !== 'create') return false;
+  if (commit.collection === 'app.bsky.feed.repost') {
+    return config.mirrorReposts && Boolean(record.subject?.uri);
   }
-
-  const text = buildText(record);
-
-  // Self-reply threading
-  let replyToTweetId = null;
-  if (record.reply?.parent?.uri) {
-    replyToTweetId = getTweetId(record.reply.parent.uri);
-    if (replyToTweetId) log(`Threading as reply to X tweet ${replyToTweetId}`);
-  }
-
-  const { mediaIds, tmpFiles } = await processMedia(record, config.bskyDid);
-  try {
-    if (!text && mediaIds.length === 0) {
-      log(`Skipping post with no text or uploadable media: ${uri}`);
-      return;
-    }
-    const result = await withRetry(() => postToX(text, { mediaIds, replyToId: replyToTweetId }), 'post to X', config.maxRetries);
-    const tweetId = result?.data?.id || 'unknown';
-    log(`✅ Posted to X (id=${tweetId}): ${(text || '[media-only]').slice(0, 80)}...`);
-    trackUri(uri, tweetId);
-    await saveState();
-  } catch (err) {
-    logError(`Failed to post to X: ${err.message}`);
-  } finally {
-    await cleanupFiles(tmpFiles);
-  }
+  if (commit.collection !== 'app.bsky.feed.post' || (!record.text && !record.embed)) return false;
+  const parent = record.reply?.parent?.uri;
+  if (record.reply && typeof parent !== 'string') return false;
+  if (!parent) return true;
+  return config.mirrorReplies === 'all' ||
+    (config.mirrorReplies === 'self' && parent.startsWith(`at://${config.bskyDid}/`));
 }
 
-/**
- * Process a repost — fetch original, format as "RT @handle: text", post with media.
- */
-export async function processRepost(commit) {
-  const uri = `at://${config.bskyDid}/app.bsky.feed.repost/${commit.rkey}`;
-  if (isPosted(uri)) { log(`Skipping already-reposted: ${uri}`); return; }
+export function selfParent(commit) {
+  const uri = commit.record.reply?.parent?.uri;
+  return uri?.startsWith(`at://${config.bskyDid}/`) ? uri : null;
+}
 
-  const subjectUri = commit.record?.subject?.uri;
-  if (!subjectUri) { log('Repost has no subject URI, skipping.'); return; }
-
-  log(`Fetching reposted post: ${subjectUri}`);
-  try {
-    const res = await fetch(`https://public.api.bsky.app/xrpc/app.bsky.feed.getPosts?uris=${encodeURIComponent(subjectUri)}`);
-    if (!res.ok) throw new Error(`Bluesky API returned ${res.status}`);
-    const data = await res.json();
-    const post = data.posts?.[0];
-    if (!post) throw new Error('Post not found in API response');
-
-    const originalText = post.record?.text || '';
-    const authorHandle = post.author?.handle || 'unknown';
-    let text = `RT @${authorHandle}:\n${originalText}`;
-    const embed = post.record?.embed;
-    if (embed?.$type === 'app.bsky.embed.external' && embed.external?.uri) {
-      text += `\n${embed.external.uri}`;
-    }
-    if (text.length > 280) text = text.slice(0, 277) + '...';
-
-    const { mediaIds, tmpFiles } = await processResolvedMedia(post.embed);
-    try {
-      const result = await withRetry(() => postToX(text, { mediaIds }), 'repost to X', config.maxRetries);
-      const tweetId = result?.data?.id || 'unknown';
-      log(`✅ Reposted to X (id=${tweetId}): ${text.slice(0, 80)}...`);
-      trackUri(uri, tweetId);
-      await saveState();
-    } catch (err) {
-      logError(`Failed to repost to X: ${err.message}`);
-    } finally {
-      await cleanupFiles(tmpFiles);
-    }
-  } catch (err) {
-    logError(`Failed to fetch reposted post: ${err.message}`);
+// Preparation may fetch or upload media but cannot publish a post.
+export async function prepare(commit) {
+  const { record } = commit;
+  if (config.dryRun || config.destination === 'outbox') {
+    return { text: record.subject?.uri || buildText(record), mediaIds: [], tmpFiles: [] };
   }
+  if (commit.collection === 'app.bsky.feed.repost') {
+    const subject = encodeURIComponent(record.subject.uri);
+    const res = await fetch(`https://public.api.bsky.app/xrpc/app.bsky.feed.getPosts?uris=${subject}`,
+      { signal: AbortSignal.timeout(30_000) });
+    if (!res.ok) throw new Error(`Bluesky API returned ${res.status}`);
+    const { posts } = await res.json();
+    const post = posts?.[0];
+    if (!post?.author?.handle || !post.record) throw new Error('Original post unavailable');
+    const text = buildText({ text: `RT @${post.author.handle}:\n${post.record.text || ''}`, embed: post.record.embed });
+    return { text, ...await processResolvedMedia(post.embed) };
+  }
+  return { text: buildText(record), ...await processMedia(record, config.bskyDid) };
+}
+
+export async function cleanup(payload) {
+  if (payload?.tmpFiles?.length) await cleanupFiles(payload.tmpFiles);
 }

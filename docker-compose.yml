@@ -3,10 +3,13 @@ services:
     build: .
     restart: unless-stopped
     env_file: .env
+    environment:
+      STATE_FILE: /app/data/state.json
+      OUTBOX_DIR: /app/data/outbox
     ports:
       - "8080:8080"
     volumes:
-      # Persist state across restarts
-      - ./state.json:/app/state.json
+      # Atomic replacement requires a writable parent directory.
+      - ./data:/app/data
       # Mount xurl auth directory (~/.xurl/auth.yml; writable for OAuth2 token refresh)
       - ~/.xurl:/home/node/.xurl

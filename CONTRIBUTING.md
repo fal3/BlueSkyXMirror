@@ -36,14 +36,18 @@ src/
 ├── index.js       # Entry point — startup, shutdown, handle resolution
 ├── config.js      # Environment variable loading and validation
 ├── jetstream.js   # Bluesky Jetstream WebSocket connection + reconnect
-├── processor.js   # Post/repost processing logic, text building, queue
+├── processor.js   # Post/repost formatting, filtering and media preparation
+├── delivery.js    # Durable queue, destination dispatch and recovery
+├── reconcile.js   # Offline reconciliation CLI for a stopped X mirror
 ├── media.js       # Image/video download, watermark, URL extraction
 ├── twitter.js     # xurl CLI wrapper (post, reply, upload)
-├── state.js       # JSON state persistence (posted URIs, cursor, tweet map)
+├── state.js       # Atomic delivery state, pending records, cursor and ID map
 ├── health.js      # HTTP health check server (/healthz, /readyz)
 └── utils.js       # Logging, sleep, retry with backoff
 test/
 ├── config.test.js
+├── delivery.test.js
+├── restart.test.js
 ├── processor.test.js
 ├── media.test.js
 ├── state.test.js

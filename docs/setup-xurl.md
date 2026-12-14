@@ -73,7 +73,7 @@ Set `XURL_APP=my-mirror` in your `.env` file (or use the app name you chose in s
 |-------|-------|-----|
 | `client-forbidden` / `client-not-enrolled` | X app not enrolled in an active package | In `console.x.com` → `Apps`, move the app to the **Pay-per-use** package and **Production** environment |
 | `403 Forbidden` | App doesn't have write permission | Update app permissions to Read+Write in X Developer Console and re-run `xurl auth oauth2 --app my-mirror` |
-| `429 Too Many Requests` | Rate limited | Wait and retry (bot handles this automatically) |
+| `429 Too Many Requests` | Rate limited | Confirmed rejections retry with backoff. [Reconcile uncertain sends](recovery.md) before retrying. |
 | `No media_id in upload response` | Wrong upload category | Ensure `--category tweet_image` for images, `--category tweet_video` for videos |
 | `xurl: command not found` | xurl not installed or `~/.local/bin` not on `PATH` | See install instructions above |
 | `app not found` | Wrong app name | Check `xurl auth apps list` for available apps |

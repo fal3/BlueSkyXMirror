@@ -7,6 +7,19 @@
 
 Mirror any Bluesky account's posts to X (Twitter) in real-time. Uses Bluesky's [Jetstream](https://docs.bsky.app/blog/jetstream) WebSocket API for instant delivery and [xurl](https://github.com/xdevplatform/xurl) CLI for posting to X. Supports text posts, images, videos, reposts, self-reply threading, quote posts, link embeds, and optional watermarking.
 
+## Try it without accounts
+
+From a checkout, use Node.js 20 or newer.
+
+```bash
+npm ci --ignore-scripts --no-audit --no-fund
+npm run demo
+```
+
+The offline demo previews a synthetic post and reply in memory. To preview a real public Bluesky feed with no X credentials, run `BSKY_DID=did:plc:YOUR_DID npm start -- --dry-run`. This contacts Jetstream. It skips media downloads, repost lookups and all publication. Preview text goes to your terminal. Neither mode reads or modifies the delivery snapshot.
+
+For a local export, set `DESTINATION=outbox` and a source DID. Each create event becomes a JSON document in `OUTBOX_DIR`, named by a stable SHA-256 of the source URI. Read [recovery and local export](docs/recovery.md) before switching destinations or upgrading an existing mirror.
+
 ## Features
 
 - **Real-time** — WebSocket-based, not polling. Posts appear on X within seconds.
@@ -16,7 +29,7 @@ Mirror any Bluesky account's posts to X (Twitter) in real-time. Uses Bluesky's [
 - **Reposts** — Posts as "RT @handle: text" with original media.
 - **Quote posts** — Includes link to original Bluesky post.
 - **Link embeds** — Passes through external URLs.
-- **State persistence** — Survives restarts. Tracks posted URIs and cursor.
+- **State persistence** — Save pending work with the cursor. Retry rejections after restart, hold ambiguous sends for review and wait for a real parent ID before threading.
 - **Auto-reconnect** — Exponential backoff on WebSocket disconnect.
 - **Health checks** — HTTP `/healthz` and `/readyz` endpoints.
 - **Configurable** — Reply filtering, watermark text, repost toggle, all via env vars.
@@ -26,7 +39,7 @@ Mirror any Bluesky account's posts to X (Twitter) in real-time. Uses Bluesky's [
 | Tool | Version | Required | Purpose |
 |------|---------|----------|---------|
 | [Node.js](https://nodejs.org) | ≥ 20 | ✅ | Runtime |
-| [xurl](https://github.com/xdevplatform/xurl) | latest | ✅ | Post to X |
+| [xurl](https://github.com/xdevplatform/xurl) | latest | X only | Post to X |
 | [ffmpeg](https://ffmpeg.org) | any | ❌ | Media watermarking (optional) |
 
 ## Quick Start
@@ -68,16 +81,19 @@ All configuration is via environment variables or a `.env` file.
 | Variable | Required | Default | Description |
 |----------|----------|---------|-------------|
 | `BSKY_DID` | ✅ | — | Bluesky DID to mirror (e.g., `did:plc:xxx`) |
-| `XURL_APP` | ✅ | — | xurl app name for X authentication |
+| `XURL_APP` | X only | — | xurl app name for X authentication |
+| `DRY_RUN` | ❌ | `false` | Preview without publication or state-file access |
+| `DESTINATION` | ❌ | `x` | Choose `x` or `outbox` |
+| `OUTBOX_DIR` | ❌ | `./outbox` | Local JSON destination |
 | `BSKY_HANDLE` | ❌ | *(auto-resolved)* | Bluesky handle for display/watermark |
 | `WATERMARK_ENABLED` | ❌ | `true` | Add watermark to images/videos |
 | `WATERMARK_TEXT` | ❌ | `via Bluesky · @{handle}` | Custom watermark text |
 | `MIRROR_REPOSTS` | ❌ | `true` | Mirror reposts |
 | `MIRROR_REPLIES` | ❌ | `self` | `self` (own threads), `all`, or `none` |
-| `STATE_FILE` | ❌ | `./state.json` | Path to state persistence file |
-| `MAX_RETRIES` | ❌ | `3` | Retry count for failed operations |
+| `STATE_FILE` | ❌ | `./state.json` | Atomic snapshot. Outbox defaults to `./outbox-state.json` |
+| `MAX_RETRIES` | ❌ | `3` | Extra attempts for preparation operations and definite rejections |
 | `HEALTH_PORT` | ❌ | `8080` | Health check HTTP port (0 to disable) |
-| `MAX_STORED_URIS` | ❌ | `500` | Max tracked URIs in state |
+| `MAX_STORED_URIS` | ❌ | `500` | Target history length. Pending parents and the cursor boundary are protected |
 | `VIDEO_PROCESS_WAIT_MS` | ❌ | `15000` | Wait time after video upload for X processing |
 | `RECONNECT_DELAY_MS` | ❌ | `5000` | Initial WebSocket reconnect delay |
 | `JETSTREAM_URL` | ❌ | `wss://jetstream2.us-east.bsky.network/subscribe` | Custom Jetstream endpoint |
@@ -110,11 +126,15 @@ xurl post "hello from xurl" --app my-mirror
 
 ### Build and run
 
+Mount a directory so the snapshot can be atomically replaced. **Before upgrading**, stop the old instance, back up its state and copy the existing `state.json` into `./data/`. Ensure the container user can write there. Never start with a blank snapshot when migrating.
+
 ```bash
+mkdir -p data
 docker build -t bluesky-x-mirror .
 docker run -d --name mirror \
   --env-file .env \
-  -v $(pwd)/state.json:/app/state.json \
+  -e STATE_FILE=/app/data/state.json \
+  -v "$PWD/data:/app/data" \
   -v ~/.xurl:/home/node/.xurl \
   -p 8080:8080 \
   bluesky-x-mirror
@@ -170,7 +190,8 @@ Response:
 {
   "status": "ok",
   "uptime": 3600,
-  "cursor": "1711500000000000",
+  "cursor": 1711500000000000,
+  "pending": { "queued": 0, "failed": 0, "sending": 0, "uncertain": 0 },
   "lastEvent": "2026-03-26T20:00:00.000Z",
   "lastEventAgo": 5
 }
@@ -237,7 +258,7 @@ npm start
 
 ## Known Limitations
 
-- **X Free tier**: 1,500 tweets/month, 50/day per user. High-volume accounts may need Basic ($100/mo).
+- Check the X developer console for current rates and limits. The mirror cannot guarantee exactly-once remote delivery. Use one writer per state file and [reconcile uncertain sends](docs/recovery.md) before retrying.
 - **280 character limit**: Long Bluesky posts are truncated with "..." at 277 chars.
 - **No image alt text on X**: X's API doesn't support alt text via the upload endpoint used by xurl.
 - **Video processing**: X needs ~15 seconds to process uploaded videos before they can be attached to tweets.

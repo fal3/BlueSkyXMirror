@@ -16,7 +16,7 @@ function tmpPath(ext = '.jpg') {
 
 export async function downloadFile(url, ext = '.jpg') {
   const outPath = tmpPath(ext);
-  const res = await fetch(url);
+  const res = await fetch(url, { signal: AbortSignal.timeout(60_000) });
   if (!res.ok) throw new Error(`Download failed: ${res.status} ${url}`);
   await pipeline(res.body, createWriteStream(outPath));
   return outPath;
