@@ -102,7 +102,25 @@ export function saveState() {
 }
 
 export function isPosted(uri) {
-  return state.postedUris.includes(uri) || state.boundary.includes(uri);
+  return state.postedUris.includes(uri) || state.boundary.includes(uri) || getTweetId(uri) !== null;
+}
+
+// Keep the newest receipts and the cursor boundary, plus any older IDs still
+// needed for threading. A pending parent must not displace a newer receipt.
+function pruneReceipts() {
+  const keep = new Set([...state.postedUris, ...state.boundary]);
+  for (const { commit } of Object.values(state.pending)) {
+    const parent = commit.record.reply?.parent?.uri;
+    if (parent) keep.add(parent);
+  }
+  for (const key of Object.keys(state.tweetMap)) {
+    if (!keep.has(key)) delete state.tweetMap[key];
+  }
+}
+
+export function removePending(uri) {
+  delete state.pending[uri];
+  pruneReceipts();
 }
 
 export function trackUri(uri, id, timestamp) {
@@ -110,15 +128,10 @@ export function trackUri(uri, id, timestamp) {
   if (!state.postedUris.includes(uri)) state.postedUris.push(uri);
   if (timestamp === state.cursor && !state.boundary.includes(uri)) state.boundary.push(uri);
   state.tweetMap[uri] = id;
-  delete state.pending[uri];
-  // A queued child must keep its parent's ID even with a tiny history limit.
-  const protectedUris = new Set(Object.values(state.pending).map(item => item.commit.record.reply?.parent?.uri));
-  while (state.postedUris.length > config.maxStoredUris) {
-    const index = state.postedUris.findIndex(key => !protectedUris.has(key));
-    if (index < 0) break;
-    const [removed] = state.postedUris.splice(index, 1);
-    if (!state.boundary.includes(removed)) delete state.tweetMap[removed];
+  if (state.postedUris.length > config.maxStoredUris) {
+    state.postedUris.splice(0, state.postedUris.length - config.maxStoredUris);
   }
+  removePending(uri);
 }
 
 export function getTweetId(uri) {
@@ -132,11 +145,11 @@ export function getCursor() {
 
 export function setCursor(cursor) {
   if (cursor === null || (Number.isSafeInteger(cursor) && cursor > (state.cursor ?? -1))) {
-    for (const uri of state.boundary) {
-      if (!state.postedUris.includes(uri)) delete state.tweetMap[uri];
-    }
-    state.boundary = [];
     state.cursor = cursor;
+    if (state.boundary.length) {
+      state.boundary = [];
+      pruneReceipts();
+    }
   }
 }
 
