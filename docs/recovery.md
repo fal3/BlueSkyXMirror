@@ -13,7 +13,7 @@ Upgrading preserves the known delivery history. It cannot reconstruct a post alr
 
 ## What happens at restart
 
-Each supported create event, its source record and the cursor are saved in a single snapshot before publication. Writes are serialized to a temporary file, flushed and renamed. An I/O failure halts the worker. Reconnection requests a one-microsecond overlap and deduplicates URI history, including equal timestamps at the saved boundary.
+Each supported create event, its source record and the cursor are saved in a single snapshot before publication. Writes are serialized to a temporary file, flushed and renamed. An I/O failure halts the worker. Reconnection requests the exact saved timestamp. The [Jetstream `/subscribe` service](https://github.com/bluesky-social/jetstream-legacy/blob/8a65de4eda28bed1cafcbcf25b0cd46ac6f2148b/pkg/consumer/persist.go#L159-L183) includes the cursor in replay. The mirror skips delivered URIs at that timestamp and accepts unseen records with the same timestamp. Custom endpoints must also support inclusive microsecond cursors. Events outside the server's retention period may need manual recovery.
 
 | State | Recovery |
 | --- | --- |

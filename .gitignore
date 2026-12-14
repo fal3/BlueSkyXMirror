@@ -1,5 +1,6 @@
 node_modules/
 .env
+.env.bak
 state.json
 state.json.*.tmp
 outbox-state.json*

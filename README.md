@@ -44,13 +44,15 @@ For a local export, set `DESTINATION=outbox` and a source DID. Each create event
 
 ## Quick Start
 
-### One-liner with setup script
+The commands below preview public Bluesky activity. Use an account you have permission to mirror. For a new live deployment, check the source, X account and state directory before starting. **With the default destination, `npm start` without `--dry-run` can publish to X.** The Docker and systemd examples also start the live worker unless you set `DRY_RUN=true`.
+
+### With the setup script
 
 ```bash
 git clone https://github.com/fal3/BlueSkyXMirror.git
 cd BlueSkyXMirror
-./setup.sh --handle mayorwu.boston.gov --xurl-app my-mirror
-npm start
+./setup.sh --handle YOUR_HANDLE --xurl-app my-mirror
+npm start -- --dry-run
 ```
 
 ### Manual setup
@@ -58,10 +60,10 @@ npm start
 ```bash
 git clone https://github.com/fal3/BlueSkyXMirror.git
 cd BlueSkyXMirror
-npm install
+npm ci
 cp .env.example .env
 # Edit .env with your settings (see Configuration below)
-npm start
+npm start -- --dry-run
 ```
 
 ## Finding a Bluesky DID
@@ -96,7 +98,7 @@ All configuration is via environment variables or a `.env` file.
 | `MAX_STORED_URIS` | ❌ | `500` | Target history length. Pending parents and the cursor boundary are protected |
 | `VIDEO_PROCESS_WAIT_MS` | ❌ | `15000` | Wait time after video upload for X processing |
 | `RECONNECT_DELAY_MS` | ❌ | `5000` | Initial WebSocket reconnect delay |
-| `JETSTREAM_URL` | ❌ | `wss://jetstream2.us-east.bsky.network/subscribe` | Custom Jetstream endpoint |
+| `JETSTREAM_URL` | ❌ | `wss://jetstream2.us-east.bsky.network/subscribe` | Compatible `/subscribe` endpoint with inclusive microsecond cursors |
 
 ## Setting Up xurl
 
@@ -118,8 +120,8 @@ brew install --cask xdevplatform/tap/xurl    # macOS
 xurl auth apps add my-mirror --client-id YOUR_CLIENT_ID --client-secret YOUR_CLIENT_SECRET
 xurl auth oauth2 --app my-mirror
 
-# 4. Test it
-xurl post "hello from xurl" --app my-mirror
+# 4. Check the registered account locally. Keep this output private.
+xurl auth status
 ```
 
 ## Docker
@@ -199,47 +201,22 @@ Response:
 
 ## Agent Setup Guide
 
-**For AI coding agents** — follow these exact steps to set up a mirror from scratch:
+Start in a fresh checkout. These commands only install dependencies and preview a synthetic thread.
 
 ```bash
-# Step 1: Clone and install
 git clone https://github.com/fal3/BlueSkyXMirror.git
 cd BlueSkyXMirror
-npm install
-
-# Step 2: Resolve the Bluesky DID
-HANDLE="target.bsky.social"
-DID=$(curl -sf "https://public.api.bsky.app/xrpc/com.atproto.identity.resolveHandle?handle=${HANDLE}" | grep -o '"did":"[^"]*"' | cut -d'"' -f4)
-echo "DID: $DID"
-
-# Step 3: Ensure xurl is installed and an app is registered
-which xurl || echo "ERROR: xurl not installed"
-xurl auth apps list  # Verify app exists
-
-# Step 4: Create .env
-cat > .env << ENVEOF
-BSKY_DID=${DID}
-BSKY_HANDLE=${HANDLE}
-XURL_APP=my-mirror
-WATERMARK_ENABLED=true
-MIRROR_REPOSTS=true
-MIRROR_REPLIES=self
-HEALTH_PORT=8080
-ENVEOF
-
-# Step 5: Start
-node src/index.js
-
-# Step 6: Verify
-sleep 5
-curl -sf http://localhost:8080/healthz | jq .
+npm ci --ignore-scripts --no-audit --no-fund
+npm run demo
 ```
 
-Or use the setup script which does steps 2–4 automatically:
+For a public feed, [resolve the intended DID](#finding-a-bluesky-did) and substitute it below. The command connects to Jetstream and prints previews until you stop it. It needs no X app and leaves existing delivery state alone.
+
 ```bash
-./setup.sh --handle target.bsky.social --xurl-app my-mirror
-npm start
+BSKY_DID=did:plc:YOUR_DID npm start -- --dry-run
 ```
+
+Check [liveness](#health-checks) in another terminal. An idle account can have a healthy connection with no recent events. Before enabling publication, confirm the source and destination with the operator and follow the [upgrade steps](docs/recovery.md) for any existing mirror.
 
 ## Error Reference
 
@@ -251,7 +228,7 @@ npm start
 | `Download failed: 429` | — | Bluesky CDN rate limit | Auto-retried with backoff |
 | `No media_id in upload response` | — | xurl upload failed | Check xurl app permissions (need Read+Write) |
 | `xurl post failed: 403` | — | X API permission denied | Regenerate X app with Read+Write permissions |
-| `xurl post failed: 429` | — | X API rate limit | Auto-retried; Free tier = 50 tweets/24h |
+| `xurl post failed: 429` | — | X API rate limit | Check [current limits](https://docs.x.com/x-api/fundamentals/rate-limits). Confirmed rejections retry with backoff. |
 | `WebSocket closed (1006)` | — | Network interruption | Auto-reconnects with exponential backoff |
 | `WebSocket error: ECONNREFUSED` | — | Jetstream server down | Auto-reconnects; try alternate Jetstream URL |
 | `/readyz returns 503` | 503 | No events in >5 minutes | Check Jetstream connection; verify DID is correct |

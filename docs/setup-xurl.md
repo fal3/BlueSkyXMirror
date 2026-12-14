@@ -18,7 +18,7 @@ rm -f /tmp/xurl.tar.gz
 go install github.com/xdevplatform/xurl@v1.3.4
 
 # Verify
-xurl --version
+xurl version
 ```
 
 ## 2. Create an X Developer App
@@ -50,18 +50,11 @@ xurl auth oauth2 --app my-mirror
 
 > **Note:** `xurl auth oauth2` temporarily listens on `localhost:8080` for the OAuth callback. Run it once before starting BlueSkyXMirror (which also defaults `HEALTH_PORT=8080`), or configure a custom `--redirect-uri`.
 
-## 4. Verify It Works
+## 4. Check the account without publishing
 
-```bash
-# Check auth status
-xurl auth status
+Run [`xurl auth status`](https://github.com/xdevplatform/xurl/blob/v1.3.4/README.md#authentication-status) locally. Confirm the intended app and account. Keep this output private. It shows local authentication details and cannot confirm server-side write permission.
 
-# Test posting (delete the test post after)
-xurl post "test from xurl" --app my-mirror
-
-# Test media upload
-xurl media upload /path/to/image.jpg --category tweet_image --media-type image/jpeg --app my-mirror
-```
+From an installed mirror checkout, `npm run demo` previews a synthetic thread without any X calls. A live test post or upload can incur charges.
 
 ## 5. Use in BlueSkyXMirror
 
