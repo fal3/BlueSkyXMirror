@@ -25,7 +25,9 @@ function buildUrl() {
   }
   const cursor = getCursor();
   if (cursor) {
-    params.append('cursor', String(Math.max(0, cursor - 1)));
+    // Jetstream includes the cursor. Rewinding farther can replay records
+    // already evicted from a small history window.
+    params.append('cursor', String(cursor));
     log(`Resuming from cursor: ${cursor}`);
   }
   return `${config.jetstreamUrl}?${params.toString()}`;

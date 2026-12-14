@@ -103,7 +103,7 @@ else
   warn "  Run: xurl auth apps add ${XURL_APP} --client-id <CLIENT_ID> --client-secret <CLIENT_SECRET>"
   warn "  Then authorize OAuth 2.0: xurl auth oauth2 --app ${XURL_APP}"
   if [[ "$DRY_RUN" == "false" ]]; then
-    read -p "Press Enter after setting up the xurl app, or Ctrl+C to abort..."
+    read -r -p "Press Enter after setting up the xurl app, or Ctrl+C to abort..."
   fi
 fi
 
@@ -150,10 +150,12 @@ log "  Account: @${HANDLE}"
 log "  DID:     ${DID}"
 log "  App:     ${XURL_APP}"
 log ""
-log "  Start the mirror:"
-log "    npm start"
+log "  Preview the feed without publishing:"
+log "    npm start -- --dry-run"
 log ""
-log "  Or with Docker:"
+log "  After checking the destination and state, start live publication with:"
+log "    npm start"
+log "  Or with Docker (see docs/recovery.md before upgrading):"
 log "    docker compose up -d"
 log ""
 log "  Health check:"

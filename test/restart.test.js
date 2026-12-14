@@ -19,7 +19,7 @@ const inputs = ['A', 'B', 'C', 'D', 'E'].map((key, index) => ({
 }));
 inputs[4].commit.record.reply = { parent: { uri: uri('A') } };
 
-async function fixture(t) {
+async function fixture(t, events = inputs) {
   const dir = await mkdtemp(join(tmpdir(), 'mirror-test-'));
   const state = join(dir, 'state.json');
   const attempts = join(dir, 'attempts');
@@ -48,7 +48,7 @@ async function fixture(t) {
   server.on('connection', (socket, req) => {
     const cursor = Number(new URL(req.url, env.JETSTREAM_URL).searchParams.get('cursor'));
     cursors.push(cursor);
-    for (const item of inputs) if (item.time_us >= cursor) socket.send(JSON.stringify(item));
+    for (const item of events) if (item.time_us >= cursor) socket.send(JSON.stringify(item));
   });
 
   async function run(args, extra, until) {
@@ -86,7 +86,7 @@ test('a restart retries A and posts its reply once, while C and D await reconcil
   assert.ok(list.includes(uri('C')) && list.includes(uri('D')));
   await run([main], { ROUND: '2' }, output => cursors.length === 2 && output.includes('Recorded ' + uri('E')));
   const second = JSON.parse(await readFile(state, 'utf8'));
-  assert.equal(cursors[1], 4999999);
+  assert.equal(cursors[1], 5000000);
   assert.deepEqual(second.postedUris, [uri('B'), uri('A'), uri('E')]);
   assert.equal(second.pending[uri('C')].status, 'uncertain');
   assert.equal(second.pending[uri('D')].status, 'uncertain');
@@ -94,6 +94,23 @@ test('a restart retries A and posts its reply once, while C and D await reconcil
     ['post A', 'post B', 'post C', 'post D', 'post A', 'reply 123']);
   await run([reconcile, 'sent', uri('C'), '999'], {});
   assert.equal(JSON.parse(await readFile(state, 'utf8')).tweetMap[uri('C')], '999');
+});
+
+test('inclusive replay skips an aged-out neighbor but accepts new events at the cursor', async t => {
+  const events = [{ ...inputs[0], time_us: 99 }, { ...inputs[1], time_us: 100 }];
+  const { run, state, attempts, cursors } = await fixture(t, events);
+  const env = { MAX_STORED_URIS: '1' };
+  await run([main], env, output => output.includes('Recorded ' + uri('B')));
+  assert.deepEqual(JSON.parse(await readFile(state, 'utf8')).postedUris, [uri('B')]);
+
+  const late = structuredClone(events[1]);
+  late.commit.rkey = 'F';
+  late.commit.record.text = 'F';
+  events.push(late);
+  await run([main], env, output => output.includes('Recorded ' + uri('F')));
+  assert.deepEqual((await readFile(attempts, 'utf8')).trim().split('\n'), ['post A', 'post B', 'post F']);
+  assert.deepEqual(cursors, [0, 100]);
+  assert.deepEqual(JSON.parse(await readFile(state, 'utf8')).boundary, [uri('B'), uri('F')]);
 });
 
 test('preview requires no X account, avoids media and never touches production state', async t => {
