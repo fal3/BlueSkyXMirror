@@ -10,7 +10,7 @@ const execFileAsync = promisify(execFile);
  */
 async function xurl(args) {
   const fullArgs = [...args, '--app', config.xurlApp];
-  log(`xurl ${fullArgs.join(' ').slice(0, 200)}`);
+  log(`xurl ${args[0]}`);
   const { stdout } = await execFileAsync('xurl', fullArgs, { timeout: 120_000 });
   return JSON.parse(stdout);
 }

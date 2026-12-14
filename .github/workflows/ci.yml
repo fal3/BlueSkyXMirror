@@ -21,3 +21,22 @@ jobs:
       - run: npm ci
       - run: npm run lint
       - run: npm test
+
+  container-demo:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Validate Compose and build the local image
+        run: |
+          cp .env.example .env
+          docker compose config --quiet
+          docker build -t mirror-demo .
+      - name: Preview without network, credentials or a writable filesystem
+        run: |
+          docker run --rm --network none --read-only mirror-demo node src/index.js --demo > preview.log
+          grep -F 'A threaded reply' preview.log

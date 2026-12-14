@@ -5,6 +5,11 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+- Persist new posts and reposts atomically with the resume cursor. Restore failed deliveries across restarts, hold uncertain sends for reconciliation and keep replies behind their parent.
+- Add offline demo, dry run, local JSON destination and pending counts. Docker users should [migrate the state file](docs/recovery.md) before the first start.
+
 ## [1.0.1] - 2026-11-29
 
 ### Fixed
