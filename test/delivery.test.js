@@ -116,6 +116,52 @@ describe('durable deliveries', () => {
     assert.equal((await fs.readdir(folder)).filter(f => f.endsWith('.tmp')).length, 0);
   });
 
+  it('keeps a boundary-only parent until its last reply is resolved, including after restart', async () => {
+    config.maxStoredUris = 1;
+    await stage(event('A', 100));
+    await stage(event('B', 100));
+    await drain(async key => key === uri('A') ? '101' : '102');
+    assert.deepEqual(state.postedUris, [uri('B')]);
+    assert.deepEqual(state.boundary, [uri('A'), uri('B')]);
+
+    await stage(event('first', 101, uri('A')));
+    await stage(event('second', 102, uri('A')));
+    await loadState();
+    assert.equal(getTweetId(uri('A')), '101');
+    assert.equal(await stage(event('A', 100)), false);
+    const sent = [];
+    await drain(async (key, _commit, _payload, parent) => {
+      sent.push([key, parent]);
+      if (key === uri('second')) throw new Error('lost response');
+      return '103';
+    });
+    assert.deepEqual(sent, [[uri('first'), '101'], [uri('second'), '101']]);
+    await loadState();
+    assert.equal(getTweetId(uri('A')), '101');
+    assert.equal(state.pending[uri('second')].status, 'uncertain');
+    reconcile('sent', uri('second'), '104');
+    await saveState();
+    assert.deepEqual((await snapshot()).tweetMap, { [uri('second')]: '104' });
+  });
+
+  it('releases a pruned parent on reply deletion without evicting recent posts', async () => {
+    config.maxStoredUris = 1;
+    await stage(event('A', 100));
+    await drain(async () => '101');
+    await stage(event('B', 101));
+    await stage(event('child', 102, uri('A')));
+    await drain(async key => {
+      if (key === uri('child')) throw Object.assign(new Error(), { status: 429 });
+      return '102';
+    });
+    assert.equal(getTweetId(uri('A')), '101');
+    assert.equal(getTweetId(uri('B')), '102');
+    const removed = event('child', 102);
+    removed.commit.operation = 'delete';
+    await stage(removed);
+    assert.deepEqual((await snapshot()).tweetMap, { [uri('B')]: '102' });
+  });
+
   it('preserves the previous snapshot on a stray temp file and refuses corrupt or mismatched state', async () => {
     await stage(event('A', 1));
     await fs.writeFile(config.stateFile + '.orphan.tmp', '{');

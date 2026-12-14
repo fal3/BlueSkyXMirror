@@ -6,7 +6,7 @@ import { log, logError, sleep } from './utils.js';
 import { postToX } from './twitter.js';
 import { shouldMirror, selfParent, prepare, cleanup } from './processor.js';
 import state, {
-  atomicWrite, getTweetId, isPosted, saveState, setCursor, trackUri, uriOf,
+  atomicWrite, getTweetId, isPosted, removePending, saveState, setCursor, trackUri, uriOf,
 } from './state.js';
 
 // No public write can start until both the event and cursor are durable.
@@ -21,7 +21,7 @@ export async function stage(event) {
   let added = false;
   if (commit.operation === 'delete') {
     // Never withdraw a public post automatically. Discard only unsent work.
-    if (['queued', 'failed'].includes(state.pending[uri]?.status)) delete state.pending[uri];
+    if (['queued', 'failed'].includes(state.pending[uri]?.status)) removePending(uri);
   } else if (!state.pending[uri] && !isPosted(uri) && shouldMirror(commit)) {
     if (Object.keys(state.pending).length >= 1000) throw new Error('Pending queue full. Reconcile before restarting.');
     state.pending[uri] = { commit, timestamp, status: 'queued' };
